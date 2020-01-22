@@ -1,44 +1,173 @@
-Welcome to the M2MD wiki, here is a quick start guide.
+# M2MD Wiki
 
+Welcome to M2MD Wiki / Documentation
+
+I am not planning to make a proper Mathematica Documentation for this paclet, this should not come as a surprise to anyone who ever tried to do it.
+
+I am aware this documentation is minimal, I will try to improve it in future. 
 
 The paclet comes with a palette. It is outdated and the only available button there will convert a selected notebook to a MD string. The updates are coming.
 
-More features were added in v0.2.0 though:
+# Quick documentation
 
-- `MDExport` utility: `MDExport["path/test.md", EvaluationNotebook[]]` exports markdown to `path/test.md` and associated images to `path/img/`
+There are two main functions in M2MD`: 
 
-### Image export
+- `MDExport` which exports to a file and 
 
-Options `"ImagesExportURL"` and `"ImagesFetchURL"` control where images are saved and how are they linked to the MD file.
+- `M2MD` which returns a Markdown string.
 
-- `"ImagesExportURL"`
+They share the same options.
 
-  - `Automatic` means `./img/`
-  - `dir:(_String | _File)` means exactly there
+## MDExport
 
-- `"ImagesFetchURL"`
+### Usage
 
-  - `Automatic` means the absolute path to exported images
-  - `"Relative"` means `FileNameJoin[{FileNameTake[exportDir], "imageName.png"}]`
-  - `_String | _File` means exactly in given dir
-  - `URL[_]` means that the final image path will be created using `URLBuild` instead of `FileNameJoin`
+```mathematica
+MDExport[ fileName_String, source_, OptionsPattern[] ]
+```
 
-The name of the image is a UUID unless the source cell contains `CellTags`, then the first tag is used as an image name.
+source can be a `NotebookObject`, `CellObject` or a `Cell`
 
-Snippets with single images:
+### Options
 
-    M2MD[PreviousCell[],  "ImagesExportURL" -> Automatic] 
+#### `”IgnoredStyles”` - cells of which styles should be ignored 
 
-> \!\[image-76f31cc4-1dc6-4bc7-bbe8-0631e2681af6\]\(C:\Users\user\Documents\img\image-76f31cc4-1dc6-4bc7-bbe8-0631e2681af6.png\)
+```mathematica
+"IgnoredStyles" -> None | {__String}
+```
 
-    M2MD[PreviousCell[], "ImagesExportURL" -> Automatic, "ImagesFetchURL" -> "Relative"]
+```mathematica
+M2MD[EvaluationNotebook[], "IgnoredStyles" -> {"Code", "Input", "Output"}]
+```
 
-> \!\[image-303bcb72-bb88-430f-9ba1-62ee0d928d33\]\(img\image-303bcb72-bb88-430f-9ba1-62ee0d928d33.png\)
+#### `”MDElementTemplates”`
 
-    M2MD[PreviousCell[], "ImagesExportURL" -> Automatic, "ImagesFetchURL" -> URL["Test"]]  (*note the / *)
-> \!\[image-822b8334-f5fd-43b2-8274-3a40165fe89c\]\(Test/image-822b8334-f5fd-43b2-8274-3a40165fe89c.png\)
+The converter first creates a symbolic representation of a markdown e.g.: `MDElement[“h1”, “a title”]` and this option allows us to overwrite existing rules by which it is translated to the final string.
 
-    SetOptions[PreviousCell[], CellTags -> {"my-name"}];
+```mathematica
+"MDElementTemplates" -> _Association
+```
+
+```mathematica
+M2MD[ EvaluationCell[] ]
+
+(*"```mathematica\nM2MD[ EvaluationCell[] ]\n```"*)
+```
+
+```mathematica
+M2MD[ EvaluationCell[], "MDElementTemplates" -> <|"CodeBlock" -> "**``**"|> ]
+
+(*"**M2MD[ EvaluationCell[], \"MDElementTemplates\" -> <|\"CodeBlock\" -> \"**``**\"|> ]**"*)
+```
+
+Default tag/templates are:
+
+```mathematica
+<|
+        "LaTeXBlock" -> "$$``$$"
+      , "LaTeXInline"-> "$``$"
+      , "Image"      -> "![``](``)"
+      , "Hyperlink"  -> "[``](``)"
+      , "Text"       -> "``"
+      , "Bold"       -> "**``**"
+      , "Italic"     -> "*``*"
+    
+      , "h1" -> "# <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+      , "h2" -> "## <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+      , "h3" -> "### <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+      , "h4" -> "#### <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+      , "h5" -> "##### <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+      , "h6" -> "###### <*StringReplace[#, \"\n\"->\"<br>\"]*>"
+    
+      , "Comment"   -> "[//]: # (``)"
+      , "CodeBlock" -> TemplateExpression @ StringJoin["```mathematica\n", TemplateSlot[1], "\n```"]
+      , "Output"    -> TemplateExpression @ StringJoin["```\n(*", TemplateSlot[1], "*)\n```"]
+    
+    |>
+```
+
+### Options - image export related
+
+Images are created for:
+- `Graphics/Graphics3D` boxes
+- `”Output”` cells that are not `TraditionalForm` or simple enough to export as input string
+- `StandardForm` boxes that have no built in MD interpretation
+
+MD images end up in as `![name][url]`
+
+#### `”ImageNameFunction”`
+
+```mathematica
+"ImagesExportURL" -> Automatic | _
+```
+
+If an image is based on a `CellObject` then the `Automatic` setting means the name will be the first `CellTag`. If there’s no tag then the name is based on the content’s expression hash.
+This way re-exporting won’t create new files each time it is run.
+
+If anything else than `Automatic` is provided then it will be applied to the subject of image export and it is expected to return a string that can be used as a name.
+
+#### `”ImagesExportURL”`
+
+```mathematica
+"ImagesExportURL" -> Automatic | None | path_String
+```
+
+By default images are exported  to `./img`. 
+None means no image is created and a `path_` is expected directory.
+
+#### `”ImagesFetchURL”`
+
+```mathematica
+"ImagesFetchURL" -> "Relative" | Automatic | _String | _URL | _File
+```
+
+This option specifies what gets to the URL part of MD element. 
+
+- “ImagesFetchURL” -> “Relative”` means the final `url` will be `FileNameJoin[{FileNameTake[exportDir], “name.png”}]`.
+
+- `Automatic` means the absolute path to the exported file.
+
+- `path : _String | _File` means the final  `url` will be `FileNameJoin[{ path, name<>extensions}]`.
+
+- `_URL` is an important one because it acts the same way as above but the path will be created using `URLBuild` instead of `FileNameJoin`
+
+
+#### `“OverwriteImages”`
+
+```mathematica
+"OverwriteImages" -> True | False
+```
+
+If the subject to export as image was not changed then a new image won’t be created by default.
+
+### Examples
+
+```mathematica
+"ImagesExportURL" -> Automatic
+```
+
+\!\[image-76f31cc4-1dc6-4bc7-bbe8-0631e2681af6\]\(C:\Users\user\Documents\img\image-76f31cc4-1dc6-4bc7-bbe8-0631e2681af6.png\)
+
+```mathematica
+"ImagesExportURL" -> Automatic, "ImagesFetchURL" -> "Relative"
+```
+
+\!\[image-303bcb72-bb88-430f-9ba1-62ee0d928d33\]\(img\image-303bcb72-bb88-430f-9ba1-62ee0d928d33.png\)
+
+```mathematica
+"ImagesExportURL" -> Automatic, "ImagesFetchURL" -> URL["Test"]
+```
+
+\!\[image-822b8334-f5fd-43b2-8274-3a40165fe89c\]\(Test/image-822b8334-f5fd-43b2-8274-3a40165fe89c.png\)
+
+```mathematica
+SetOptions[PreviousCell[], CellTags -> {"my-name"}];
     M2MD[PreviousCell[], "ImagesExportURL" -> $TemporaryDirectory, "ImagesFetchURL" -> URL@"online"]
+```
 
-> \!\[my-name\]\(online/my-name.png\)
+\!\[my-name\]\(online/my-name.png\)
+
+## Possible issues
+
+- while repeatedly exported images should be exported to the same path keep in mind that no one will (yet) clean up those which were not overwritten.
+
